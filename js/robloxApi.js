@@ -45,21 +45,24 @@ const RobloxApi = {
       }
     }
 
-    // 2. Local Node Proxy Endpoint (if running via `node serve.js` or `start.bat`)
-    try {
-      const localRes = await fetch(`/api/roblox/game-details?placeId=${cleanId}`);
-      if (localRes.ok) {
-        const data = await localRes.json();
-        if (data && data.name) {
-          return {
-            name: data.name,
-            creatorName: data.creatorName || (data.creator && data.creator.name) || 'Roblox',
-            description: data.description || ''
-          };
+    // 2. Local Node Proxy Endpoint (only when running via local `serve.js` on localhost)
+    const isLocalServer = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (isLocalServer) {
+      try {
+        const localRes = await fetch(`/api/roblox/game-details?placeId=${cleanId}`);
+        if (localRes.ok) {
+          const data = await localRes.json();
+          if (data && data.name) {
+            return {
+              name: data.name,
+              creatorName: data.creatorName || (data.creator && data.creator.name) || 'Roblox',
+              description: data.description || ''
+            };
+          }
         }
+      } catch (e) {
+        // Local backend not reachable
       }
-    } catch (e) {
-      // Local backend not reachable
     }
 
     // 3. Session Bridge postMessage Fallback
@@ -129,18 +132,21 @@ const RobloxApi = {
       }
     }
 
-    // 2. Local Node Proxy Endpoint (Bypasses Cloudflare completely on localhost:3000)
-    try {
-      const query = `/api/roblox/servers?placeId=${cleanId}&limit=${limit}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`;
-      const localRes = await fetch(query);
-      if (localRes.ok) {
-        const json = await localRes.json();
-        if (json && json.data) {
-          return { success: true, data: json.data, nextPageCursor: json.nextPageCursor };
+    // 2. Local Node Proxy Endpoint (only when running via local `serve.js` on localhost)
+    const isLocalServer = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (isLocalServer) {
+      try {
+        const query = `/api/roblox/servers?placeId=${cleanId}&limit=${limit}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`;
+        const localRes = await fetch(query);
+        if (localRes.ok) {
+          const json = await localRes.json();
+          if (json && json.data) {
+            return { success: true, data: json.data, nextPageCursor: json.nextPageCursor };
+          }
         }
+      } catch (e) {
+        // Local backend not reachable or running on file://
       }
-    } catch (e) {
-      // Local backend not reachable or running on file://
     }
 
     // 3. Userscript Session Bridge postMessage Fallback
@@ -178,7 +184,7 @@ const RobloxApi = {
 
     return {
       success: false,
-      error: 'Public proxies blocked by Roblox Cloudflare. Connect your Session Bridge or use the local server (start.bat) for guaranteed access.'
+      error: 'Public proxies blocked by Roblox Cloudflare. Connect your Session Bridge for 0ms GitHub Pages access.'
     };
   },
 

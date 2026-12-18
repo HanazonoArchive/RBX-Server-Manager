@@ -26,8 +26,7 @@ const AuthSync = {
       return;
     }
 
-    // Check existing active session
-    this.client.auth.getSession().then(({ data, error }) => {
+    this.client.auth.getSession().then(({ data }) => {
       if (data && data.session && data.session.user) {
         this.user = data.session.user;
         this.updateHeaderBadge();
@@ -39,7 +38,6 @@ const AuthSync = {
       }
     });
 
-    // Listen for auth state transitions (Sign in, Sign out, Token Refresh)
     this.client.auth.onAuthStateChange((event, session) => {
       if (session && session.user) {
         this.user = session.user;
@@ -59,47 +57,44 @@ const AuthSync = {
     });
   },
 
-  // Helper to map plain usernames to valid Supabase auth identities
   resolveEmail(input) {
     const clean = String(input || '').trim();
     if (!clean) return '';
     if (clean.includes('@')) return clean;
-    // Format pure username to clean internal auth email
     const safeUser = clean.toLowerCase().replace(/[^a-z0-9_]/g, '');
     return `${safeUser}@rbxuser.local`;
   },
 
   updateHeaderBadge(isSyncing = false) {
     const badge = document.getElementById('sync-status-badge');
-    if (!badge) return;
+    const sidebarState = document.getElementById('sidebar-sync-state');
 
     if (this.user) {
       const name = this.user.user_metadata?.username || this.user.email?.split('@')[0] || 'User';
-      badge.className = 'badge badge-emerald';
-      badge.style.cursor = 'pointer';
-      badge.title = `Cloud Sync Active (${name}). Click to manage account.`;
-      
-      if (isSyncing) {
-        badge.innerHTML = `
-          <iconify-icon icon="lucide:loader-2" class="animate-spin" style="color: var(--accent-cyan);"></iconify-icon>
-          <span>Syncing...</span>
-        `;
-      } else {
-        badge.innerHTML = `
-          <iconify-icon icon="lucide:cloud-check" style="color: var(--accent-primary);"></iconify-icon>
-          <span>Synced: <b>${name}</b></span>
-        `;
+      if (badge) {
+        badge.title = `Cloud Sync Active (${name}). Click to manage account.`;
+        badge.innerHTML = isSyncing
+          ? `<span class="sn-spinner-sm" aria-hidden="true"></span><span class="hide-md">Syncing</span>`
+          : `<iconify-icon icon="lucide:cloud-check" style="font-size: 0.9rem; color: var(--deal);"></iconify-icon><span class="hide-md font-mono" style="font-size: 11px;">${escapeHtml(name)}</span>`;
+        badge.onclick = () => this.showModal('account');
       }
-      badge.onclick = () => this.showModal('account');
+      if (sidebarState) {
+        sidebarState.textContent = isSyncing ? 'Syncing...' : name;
+        sidebarState.style.color = 'var(--deal)';
+      }
     } else {
-      badge.className = 'badge badge-secondary';
-      badge.style.cursor = 'pointer';
-      badge.title = 'Sync bookmarks & profiles across 3-4 devices (Optional). Click to log in.';
-      badge.innerHTML = `
-        <iconify-icon icon="lucide:cloud"></iconify-icon>
-        <span>Cloud Sync (Optional)</span>
-      `;
-      badge.onclick = () => this.showModal('login');
+      if (badge) {
+        badge.title = 'Optional Cloud Sync across devices. Click to sign in.';
+        badge.innerHTML = `
+          <iconify-icon icon="lucide:cloud" style="font-size: 0.9rem; color: var(--ink-muted);"></iconify-icon>
+          <span class="hide-md">Sync</span>
+        `;
+        badge.onclick = () => this.showModal('login');
+      }
+      if (sidebarState) {
+        sidebarState.textContent = 'Local';
+        sidebarState.style.color = 'var(--ink-muted)';
+      }
     }
   },
 
@@ -124,7 +119,7 @@ const AuthSync = {
     const username = this.user.user_metadata?.username || this.user.email?.split('@')[0] || '';
 
     try {
-      const { data, error } = await this.client
+      const { error } = await this.client
         .from('user_sync_data')
         .upsert({
           user_id: this.user.id,
@@ -137,11 +132,7 @@ const AuthSync = {
 
       if (error) {
         console.warn('Supabase push error:', error.message);
-        if (error.code === 'PGRST205' || error.message?.includes('schema cache')) {
-          this.promptTableSetup();
-        } else if (!silent) {
-          Toast.show('Cloud sync error: ' + error.message, 'error');
-        }
+        if (!silent) Toast.show('Cloud sync error: ' + error.message, 'error');
       } else {
         this.lastSyncTime = new Date();
         if (!silent) Toast.sync('Saved to cloud!');
@@ -165,31 +156,22 @@ const AuthSync = {
         .eq('user_id', this.user.id)
         .maybeSingle();
 
-      if (error) {
-        if (error.code === 'PGRST205') {
-          this.promptTableSetup();
-        }
-        return;
-      }
+      if (error) return;
 
       if (data) {
-        // Merge cloud bookmarks with local storage bookmarks (deduplicating by ID/JobId)
         if (Array.isArray(data.bookmarks)) {
           const localBm = Storage.getSavedServers();
           const merged = [...data.bookmarks];
-          
+
           localBm.forEach(l => {
             const exists = merged.some(m => m.id === l.id || (m.jobId && m.jobId === l.jobId && m.placeId === l.placeId));
             if (!exists) merged.push(l);
           });
 
           Storage.saveSavedServers(merged, false);
-          if (typeof App !== 'undefined' && typeof App.renderBookmarks === 'function') {
-            App.renderBookmarks();
-          }
+          if (typeof BookmarkManager !== 'undefined') BookmarkManager.render();
         }
 
-        // Merge custom game profiles
         if (Array.isArray(data.game_profiles) && data.game_profiles.length > 0) {
           const localProfiles = Storage.getGameProfiles();
           const mergedProfiles = [...data.game_profiles];
@@ -200,20 +182,17 @@ const AuthSync = {
           });
 
           Storage.saveGameProfiles(mergedProfiles, false);
-          if (typeof App !== 'undefined' && typeof App.renderPresetChips === 'function') {
-            App.renderPresetChips();
-          }
+          if (typeof PresetsCarousel !== 'undefined') PresetsCarousel.render();
+          if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
         }
 
-        // Apply synced theme if available
         if (data.theme && typeof ThemeController !== 'undefined') {
-          ThemeController.applyTheme(data.theme);
+          ThemeController.applyTheme(data.theme, false);
         }
 
         this.lastSyncTime = new Date();
         if (!silent) Toast.sync('Downloaded & merged cloud data!');
       } else {
-        // No cloud record yet, push our current local data up
         this.pushToCloud(true);
       }
     } catch (e) {
@@ -240,9 +219,7 @@ const AuthSync = {
       }, (payload) => {
         if (payload.new && payload.new.bookmarks) {
           Storage.saveSavedServers(payload.new.bookmarks, false);
-          if (typeof App !== 'undefined' && typeof App.renderBookmarks === 'function') {
-            App.renderBookmarks();
-          }
+          if (typeof BookmarkManager !== 'undefined') BookmarkManager.render();
           Toast.sync('Live sync updated from another device!');
         }
       })
@@ -256,9 +233,9 @@ const AuthSync = {
     const btn = document.getElementById('auth-signup-btn');
     const errEl = document.getElementById('auth-error-msg');
 
-    const username = (userIn ? String(userIn.value || '').trim() : '');
-    const pass = (passIn ? String(passIn.value || '') : '');
-    const confirm = (confirmIn ? String(confirmIn.value || '') : '');
+    const username = userIn ? String(userIn.value || '').trim() : '';
+    const pass = passIn ? String(passIn.value || '') : '';
+    const confirm = confirmIn ? String(confirmIn.value || '') : '';
 
     if (errEl) errEl.style.display = 'none';
 
@@ -277,49 +254,34 @@ const AuthSync = {
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<iconify-icon icon="lucide:loader-2" class="animate-spin"></iconify-icon><span>Creating Account...</span>`;
+      btn.innerHTML = `<span class="sn-spinner-sm"></span><span>Creating Account...</span>`;
     }
 
     const email = this.resolveEmail(username);
 
     try {
-      // 1. Create user in Supabase
       const { data, error } = await this.client.auth.signUp({
         email: email,
         password: pass,
-        options: {
-          data: {
-            username: username
-          }
-        }
+        options: { data: { username: username } }
       });
 
       if (error) {
         if (error.message?.includes('already registered')) {
-          this.showAuthError('This username is already taken. Please choose another.');
+          this.showAuthError('This username is already taken.');
         } else {
           this.showAuthError(error.message);
         }
         return;
       }
 
-      // 2. Ensure active authenticated session
       let session = data?.session;
       if (!session) {
-        // Fallback auto-sign in
-        const signInRes = await this.client.auth.signInWithPassword({
-          email: email,
-          password: pass
-        });
-
+        const signInRes = await this.client.auth.signInWithPassword({ email, password: pass });
         if (signInRes.data && signInRes.data.session) {
           session = signInRes.data.session;
           this.user = signInRes.data.user;
         } else if (signInRes.error) {
-          if (signInRes.error.message?.includes('Email not confirmed')) {
-            this.showAuthError('Supabase email confirmation is enabled. In Supabase Dashboard -> Authentication -> Providers -> Email, please turn OFF "Confirm email".');
-            return;
-          }
           this.showAuthError(signInRes.error.message);
           return;
         }
@@ -328,9 +290,7 @@ const AuthSync = {
       }
 
       if (this.user) {
-        Toast.show(`Account created! Welcome, ${username}!`, 'success');
-        
-        // 3. Immediately store local bookmarks to the newly created Supabase account
+        Toast.show(`Account created! Welcome, ${username}.`, 'success');
         await this.pushToCloud(false);
         this.subscribeRealtime();
         this.closeModal();
@@ -341,7 +301,7 @@ const AuthSync = {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `<iconify-icon icon="lucide:user-plus"></iconify-icon><span>Create Account & Auto-Login</span>`;
+        btn.innerHTML = `<iconify-icon icon="lucide:user-plus"></iconify-icon><span>Create Account &amp; Sign In</span>`;
       }
     }
   },
@@ -352,8 +312,8 @@ const AuthSync = {
     const btn = document.getElementById('auth-login-btn');
     const errEl = document.getElementById('auth-error-msg');
 
-    const userInput = (userIn ? String(userIn.value || '').trim() : '');
-    const pass = (passIn ? String(passIn.value || '') : '');
+    const userInput = userIn ? String(userIn.value || '').trim() : '';
+    const pass = passIn ? String(passIn.value || '') : '';
 
     if (errEl) errEl.style.display = 'none';
 
@@ -368,32 +328,22 @@ const AuthSync = {
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<iconify-icon icon="lucide:loader-2" class="animate-spin"></iconify-icon><span>Signing In...</span>`;
+      btn.innerHTML = `<span class="sn-spinner-sm"></span><span>Signing In...</span>`;
     }
 
     const email = this.resolveEmail(userInput);
 
     try {
-      const { data, error } = await this.client.auth.signInWithPassword({
-        email: email,
-        password: pass
-      });
-
+      const { data, error } = await this.client.auth.signInWithPassword({ email, password: pass });
       if (error) {
-        if (error.message?.includes('Invalid login credentials')) {
-          this.showAuthError('Incorrect username or password.');
-        } else if (error.message?.includes('Email not confirmed')) {
-          this.showAuthError('Supabase email confirmation is enabled. In Supabase Dashboard -> Authentication -> Providers -> Email, turn OFF "Confirm email".');
-        } else {
-          this.showAuthError(error.message);
-        }
+        this.showAuthError(error.message?.includes('Invalid login credentials') ? 'Incorrect username or password.' : error.message);
         return;
       }
 
       if (data && data.user) {
         this.user = data.user;
         const name = this.user.user_metadata?.username || userInput.split('@')[0];
-        Toast.show(`Welcome back, ${name}! Syncing devices...`, 'success');
+        Toast.show(`Welcome back, ${name}! Syncing...`, 'success');
         await this.pullFromCloud(false);
         this.subscribeRealtime();
         this.closeModal();
@@ -404,14 +354,13 @@ const AuthSync = {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `<iconify-icon icon="lucide:log-in"></iconify-icon><span>Log In & Sync Devices</span>`;
+        btn.innerHTML = `<iconify-icon icon="lucide:log-in"></iconify-icon><span>Log In &amp; Sync Devices</span>`;
       }
     }
   },
 
   async handleSignOut() {
     if (!this.client) return;
-
     try {
       await this.client.auth.signOut();
       this.user = null;
@@ -421,7 +370,7 @@ const AuthSync = {
       }
       this.updateHeaderBadge();
       this.closeModal();
-      Toast.show('Signed out. Local storage bookmarks preserved!', 'info');
+      Toast.show('Signed out. Local bookmarks preserved.', 'info');
     } catch (e) {
       Toast.show('Sign out error: ' + e.message, 'error');
     }
@@ -447,7 +396,6 @@ const AuthSync = {
     } else {
       modal.classList.add('active');
     }
-
     this.renderModalContent(tab);
   },
 
@@ -468,167 +416,143 @@ const AuthSync = {
 
       modal.innerHTML = `
         <div class="modal-dialog">
-          <button onclick="AuthSync.closeModal()" class="btn btn-icon btn-secondary" style="position: absolute; top: 1rem; right: 1rem;" title="Close">
+          <button type="button" onclick="AuthSync.closeModal()" class="btn btn-icon btn-ghost" style="position: absolute; top: 0.85rem; right: 0.85rem;" title="Close">
             <iconify-icon icon="lucide:x"></iconify-icon>
           </button>
 
-          <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
-            <div class="badge badge-emerald" style="padding: 0.55rem; font-size: 1.3rem; border-radius: var(--radius-md);">
-              <iconify-icon icon="lucide:cloud-check"></iconify-icon>
-            </div>
-            <div>
-              <h3 style="font-size: 1.15rem; font-weight: 800;">Multi-Device Cloud Sync</h3>
-              <p style="font-size: 0.75rem; color: var(--text-muted);">Real-time sync active across all your logged-in devices</p>
-            </div>
+          <div style="margin-bottom: 1rem;">
+            <span class="kicker-label" style="color: var(--deal);">Cloud Sync Active</span>
+            <h3 style="font-size: 1.05rem; font-weight: 600; margin-top: 0.15rem;">Multi-Device Sync Account</h3>
+            <p style="font-size: 0.75rem; color: var(--ink-secondary); margin-top: 0.15rem;">Real-time sync across your signed-in browsers.</p>
           </div>
 
-          <!-- Account Details Box -->
-          <div style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1.25rem;">
+          <div style="background: var(--bg-canvas); border: 1px solid var(--border-hairline); border-radius: var(--radius-sm); padding: 0.875rem; display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
-              <div style="display: flex; align-items: center; gap: 0.5rem;">
-                <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--accent-glow); border: 1px solid var(--accent-primary); color: var(--accent-primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.9rem;">
-                  ${username.charAt(0).toUpperCase()}
+              <div style="display: flex; align-items: center; gap: 0.55rem;">
+                <div style="width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--deal-soft); border: 1px solid var(--deal-border); color: var(--deal); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem;">
+                  ${escapeHtml(username.charAt(0).toUpperCase())}
                 </div>
                 <div>
-                  <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-main);">${username}</div>
-                  <div style="font-size: 0.72rem; color: var(--text-dim);">Supabase Cloud ID: ${this.user.id.substring(0, 8)}...</div>
+                  <div style="font-weight: 600; font-size: 0.85rem; color: var(--ink-primary);">${escapeHtml(username)}</div>
+                  <div class="font-mono" style="font-size: 11px; color: var(--ink-muted);">ID: ${escapeHtml(this.user.id.substring(0, 8))}...</div>
                 </div>
               </div>
-              <span class="badge badge-emerald" style="font-size: 0.65rem;">
-                <iconify-icon icon="lucide:radio"></iconify-icon>
-                <span>Live Syncing</span>
-              </span>
+              <span class="badge badge-emerald">Live Sync</span>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem; text-align: center;">
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; border-top: 1px solid var(--border-hairline); padding-top: 0.65rem; text-align: center;">
               <div>
-                <div style="font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase;">Bookmarks</div>
-                <div style="font-weight: 800; font-size: 1rem; color: var(--accent-primary);">${bookmarkCount}</div>
+                <div class="font-mono" style="font-size: 10px; color: var(--ink-muted); text-transform: uppercase;">Bookmarks</div>
+                <div class="font-mono tabular-nums" style="font-weight: 700; font-size: 0.95rem; color: var(--deal);">${bookmarkCount}</div>
               </div>
               <div>
-                <div style="font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase;">Profiles</div>
-                <div style="font-weight: 800; font-size: 1rem; color: var(--accent-cyan);">${profileCount}</div>
+                <div class="font-mono" style="font-size: 10px; color: var(--ink-muted); text-transform: uppercase;">Profiles</div>
+                <div class="font-mono tabular-nums" style="font-weight: 700; font-size: 0.95rem; color: var(--info);">${profileCount}</div>
               </div>
               <div>
-                <div style="font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase;">Last Sync</div>
-                <div style="font-weight: 700; font-size: 0.78rem; color: var(--text-main); margin-top: 0.15rem;">${syncTimeStr}</div>
+                <div class="font-mono" style="font-size: 10px; color: var(--ink-muted); text-transform: uppercase;">Last Sync</div>
+                <div class="font-mono tabular-nums" style="font-weight: 500; font-size: 0.75rem; color: var(--ink-primary); margin-top: 2px;">${escapeHtml(syncTimeStr)}</div>
               </div>
             </div>
           </div>
 
-          <!-- Actions -->
           <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
-            <button onclick="AuthSync.pushToCloud(false)" class="btn btn-primary btn-sm" style="flex: 1;">
+            <button type="button" onclick="AuthSync.pushToCloud(false)" class="btn btn-primary btn-sm" style="flex: 1;">
               <iconify-icon icon="lucide:upload-cloud"></iconify-icon>
-              <span>Save Local to Supabase</span>
+              <span>Push to Cloud</span>
             </button>
-            <button onclick="AuthSync.pullFromCloud(false)" class="btn btn-secondary btn-sm" style="flex: 1;">
+            <button type="button" onclick="AuthSync.pullFromCloud(false)" class="btn btn-secondary btn-sm" style="flex: 1;">
               <iconify-icon icon="lucide:download-cloud"></iconify-icon>
-              <span>Download Cloud Data</span>
+              <span>Pull Cloud Data</span>
             </button>
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 0.85rem;">
-            <button onclick="AuthSync.handleSignOut()" class="btn btn-danger btn-sm">
+          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-hairline); padding-top: 0.8rem;">
+            <button type="button" onclick="AuthSync.handleSignOut()" class="btn btn-danger btn-sm">
               <iconify-icon icon="lucide:log-out"></iconify-icon>
               <span>Sign Out</span>
             </button>
-            <button onclick="AuthSync.closeModal()" class="btn btn-secondary btn-sm">Close</button>
+            <button type="button" onclick="AuthSync.closeModal()" class="btn btn-secondary btn-sm">Close</button>
           </div>
         </div>
       `;
       return;
     }
 
-    // Unauthenticated State: Login / Sign Up Tabs
     modal.innerHTML = `
       <div class="modal-dialog">
-        <button onclick="AuthSync.closeModal()" class="btn btn-icon btn-secondary" style="position: absolute; top: 1rem; right: 1rem;" title="Close">
+        <button type="button" onclick="AuthSync.closeModal()" class="btn btn-icon btn-ghost" style="position: absolute; top: 0.85rem; right: 0.85rem;" title="Close">
           <iconify-icon icon="lucide:x"></iconify-icon>
         </button>
 
-        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
-          <div class="badge badge-emerald" style="padding: 0.5rem; font-size: 1.2rem; border-radius: var(--radius-md);">
-            <iconify-icon icon="lucide:cloud"></iconify-icon>
-          </div>
-          <div>
-            <h3 style="font-size: 1.15rem; font-weight: 800;">Multi-Device Cloud Sync</h3>
-            <p style="font-size: 0.75rem; color: var(--text-muted);">Sync bookmarks across PC, laptop & phone with just a username</p>
-          </div>
+        <div style="margin-bottom: 1rem;">
+          <span class="kicker-label">Optional Cloud Sync</span>
+          <h3 style="font-size: 1.05rem; font-weight: 600; margin-top: 0.15rem;">Multi-Device Account Sync</h3>
+          <p style="font-size: 0.75rem; color: var(--ink-secondary); margin-top: 0.15rem;">Sync bookmarks &amp; game profiles across devices with a username.</p>
         </div>
 
-        <!-- Tab Switcher -->
-        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.35rem; margin-bottom: 1.25rem; background: var(--bg-primary); padding: 0.25rem; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
-          <button onclick="AuthSync.renderModalContent('login')" class="btn btn-sm ${tab === 'login' ? 'btn-primary' : 'btn-secondary'}" style="border: none;">
-            <iconify-icon icon="lucide:log-in"></iconify-icon>
-            <span>Log In</span>
-          </button>
-          <button onclick="AuthSync.renderModalContent('signup')" class="btn btn-sm ${tab === 'signup' ? 'btn-primary' : 'btn-secondary'}" style="border: none;">
-            <iconify-icon icon="lucide:user-plus"></iconify-icon>
-            <span>Create Account</span>
-          </button>
+        <div class="sn-segmented" style="margin-bottom: 1rem;">
+          <button type="button" onclick="AuthSync.renderModalContent('login')" class="sn-segmented-btn ${tab === 'login' ? 'active' : ''}">Log In</button>
+          <button type="button" onclick="AuthSync.renderModalContent('signup')" class="sn-segmented-btn ${tab === 'signup' ? 'active' : ''}">Create Account</button>
         </div>
 
-        <!-- Error Message Alert -->
-        <div id="auth-error-msg" style="display: none; background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: var(--radius-md); padding: 0.6rem 0.85rem; color: #f43f5e; font-size: 0.75rem; margin-bottom: 0.85rem; align-items: center; gap: 0.35rem; line-height: 1.4;"></div>
+        <div id="auth-error-msg" style="display: none; background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: var(--radius-sm); padding: 0.55rem 0.75rem; color: var(--danger); font-size: 0.75rem; margin-bottom: 0.85rem; align-items: center; gap: 0.35rem;"></div>
 
         ${tab === 'login' ? `
-          <!-- Log In Form (Username-based) -->
-          <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+          <div style="display: flex; flex-direction: column; gap: 0.8rem;">
             <div class="input-group">
-              <label class="input-label" for="auth-login-user"><span>Username</span></label>
+              <label class="input-label" for="auth-login-user">Username</label>
               <div class="input-wrapper">
-                <input type="text" id="auth-login-user" placeholder="e.g. DuperPro" class="input-control" autocomplete="username" />
+                <input type="text" id="auth-login-user" placeholder="Enter username" class="input-control" style="font-family: var(--font-sans);" autocomplete="username" />
               </div>
             </div>
 
             <div class="input-group">
-              <label class="input-label" for="auth-login-pass"><span>Password</span></label>
+              <label class="input-label" for="auth-login-pass">Password</label>
               <div class="input-wrapper">
                 <input type="password" id="auth-login-pass" placeholder="••••••••" class="input-control" autocomplete="current-password" />
               </div>
             </div>
 
-            <button onclick="AuthSync.handleSignIn()" id="auth-login-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+            <button type="button" onclick="AuthSync.handleSignIn()" id="auth-login-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.25rem;">
               <iconify-icon icon="lucide:log-in"></iconify-icon>
-              <span>Log In & Sync Devices</span>
+              <span>Log In &amp; Sync Devices</span>
             </button>
           </div>
         ` : `
-          <!-- Create Account Form (Username-based, Zero Email Required) -->
           <div style="display: flex; flex-direction: column; gap: 0.75rem;">
             <div class="input-group">
-              <label class="input-label" for="auth-signup-user"><span>Username</span></label>
+              <label class="input-label" for="auth-signup-user">Username</label>
               <div class="input-wrapper">
-                <input type="text" id="auth-signup-user" placeholder="Choose a username" class="input-control" autocomplete="username" />
+                <input type="text" id="auth-signup-user" placeholder="Choose a username" class="input-control" style="font-family: var(--font-sans);" autocomplete="username" />
               </div>
             </div>
 
             <div class="grid-2col" style="gap: 0.5rem;">
               <div class="input-group">
-                <label class="input-label" for="auth-signup-pass"><span>Password</span></label>
+                <label class="input-label" for="auth-signup-pass">Password</label>
                 <div class="input-wrapper">
                   <input type="password" id="auth-signup-pass" placeholder="6+ characters" class="input-control" autocomplete="new-password" />
                 </div>
               </div>
 
               <div class="input-group">
-                <label class="input-label" for="auth-signup-confirm"><span>Confirm Password</span></label>
+                <label class="input-label" for="auth-signup-confirm">Confirm</label>
                 <div class="input-wrapper">
                   <input type="password" id="auth-signup-confirm" placeholder="Repeat password" class="input-control" autocomplete="new-password" />
                 </div>
               </div>
             </div>
 
-            <button onclick="AuthSync.handleSignUp()" id="auth-signup-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+            <button type="button" onclick="AuthSync.handleSignUp()" id="auth-signup-btn" class="btn btn-primary" style="width: 100%; margin-top: 0.25rem;">
               <iconify-icon icon="lucide:user-plus"></iconify-icon>
-              <span>Create Account & Auto-Login</span>
+              <span>Create Account &amp; Sign In</span>
             </button>
           </div>
         `}
 
-        <div style="border-top: 1px solid var(--border-color); margin-top: 1.25rem; padding-top: 0.75rem; text-align: center; font-size: 0.72rem; color: var(--text-dim);">
-          <span>Cloud Sync is completely optional. You can use the app without logging in.</span>
+        <div style="border-top: 1px solid var(--border-hairline); margin-top: 1rem; padding-top: 0.75rem; text-align: center; font-size: 11px; color: var(--ink-muted);">
+          Cloud sync is completely optional. All features work locally in your browser.
         </div>
       </div>
     `;

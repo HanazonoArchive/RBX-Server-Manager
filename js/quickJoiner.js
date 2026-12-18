@@ -1,6 +1,6 @@
 /**
- * RBX Server Manager - Quick Joiner (js/quickJoiner.js)
- * Single Responsibility: Instant Server Launch Execution & Header Title Sync
+ * RBX Server Manager - Quick Joiner
+ * Instant Server Launch Execution & Active Game Title Resolution
  */
 
 const QuickJoiner = {
@@ -8,7 +8,6 @@ const QuickJoiner = {
   placeInputTimer: null,
 
   init() {
-    // Populate cache from saved game profiles
     const profiles = Storage.getGameProfiles();
     profiles.forEach(p => {
       if (p.id && p.name) {
@@ -18,7 +17,6 @@ const QuickJoiner = {
 
     this.syncUI();
 
-    // Bind Enter key on Place ID input
     const input = document.getElementById('quick-place-id');
     if (input) {
       input.addEventListener('keydown', (e) => {
@@ -28,7 +26,6 @@ const QuickJoiner = {
       });
     }
 
-    // Bind Enter key on Server ID input
     const jobInput = document.getElementById('quick-job-id');
     if (jobInput) {
       jobInput.addEventListener('keydown', (e) => {
@@ -58,34 +55,37 @@ const QuickJoiner = {
       if (subtitleEl) subtitleEl.style.display = 'none';
       if (nameEl) nameEl.textContent = '';
       if (idEl) idEl.textContent = '';
+      if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
       return;
     }
 
-    // Show subtitle immediately
-    if (subtitleEl) subtitleEl.style.display = 'flex';
-    if (idEl) idEl.textContent = `ID: ${cleanPlaceId}`;
+    if (subtitleEl) subtitleEl.style.display = 'inline-flex';
+    if (idEl) idEl.textContent = `ID ${cleanPlaceId}`;
 
-    // Check if cached
     if (this.gameTitlesCache[cleanPlaceId]) {
       if (nameEl) nameEl.textContent = this.gameTitlesCache[cleanPlaceId];
+      if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
       return;
     }
 
-    // Check if saved in profile
     const profiles = Storage.getGameProfiles();
     const match = profiles.find(g => String(g.id || '').trim() === cleanPlaceId);
     if (match && match.name) {
       this.gameTitlesCache[cleanPlaceId] = match.name;
       if (nameEl) nameEl.textContent = match.name;
+      if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
       return;
     }
 
-    if (nameEl) nameEl.textContent = `Loading game name...`;
+    if (nameEl) nameEl.textContent = 'Resolving game title...';
 
     const details = await RobloxApi.fetchGameDetails(cleanPlaceId);
     if (details && details.name) {
       this.gameTitlesCache[cleanPlaceId] = details.name;
       if (nameEl) nameEl.textContent = details.name;
+      Storage.touchGameProfile(cleanPlaceId, details.name);
+      if (typeof PresetsCarousel !== 'undefined') PresetsCarousel.render();
+      if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
     } else {
       if (nameEl) nameEl.textContent = `Place #${cleanPlaceId}`;
     }
@@ -97,18 +97,18 @@ const QuickJoiner = {
 
     this.placeInputTimer = setTimeout(() => {
       this.onPlaceIdChange(clean);
-    }, 300);
+    }, 350);
   },
 
   onPlaceIdChange(val) {
     const clean = String(val || '').trim().replace(/[^0-9]/g, '');
     Storage.setActivePlaceId(clean);
     if (clean) Storage.touchGameProfile(clean);
-    
+
     if (typeof PresetsCarousel !== 'undefined') PresetsCarousel.render();
     if (typeof Sidebar !== 'undefined') Sidebar.refreshGamesList();
     this.syncUI();
-    
+
     if (typeof ServerExplorer !== 'undefined') {
       ServerExplorer.currentPage = 1;
       if (clean) {
@@ -123,9 +123,9 @@ const QuickJoiner = {
 
   async handleLaunch() {
     const input = document.getElementById('quick-place-id');
-    const placeId = (input ? String(input.value || '').trim() : '') || Storage.getActivePlaceId();
+    const placeId = (input ? String(input.value || '').trim().replace(/[^0-9]/g, '') : '') || Storage.getActivePlaceId();
     if (!placeId) {
-      Toast.show('Please enter a Place ID first!', 'warning');
+      Toast.show('Please enter a Place ID first.', 'warning');
       return;
     }
 
@@ -137,23 +137,23 @@ const QuickJoiner = {
     const statusEl = document.getElementById('quick-status');
 
     if (statusEl) {
-      statusEl.style.display = 'flex';
+      statusEl.style.display = 'inline-flex';
       statusEl.className = 'badge badge-cyan';
-      statusEl.innerHTML = `<iconify-icon icon="lucide:loader-2" class="animate-spin"></iconify-icon><span>Resolving server "${jobId}" & launching...</span>`;
+      statusEl.innerHTML = `<span class="sn-spinner-sm" aria-hidden="true"></span><span>Resolving ${jobId ? `"${escapeHtml(jobId)}"` : 'place'} &amp; launching...</span>`;
     }
 
     await RobloxApi.launch(placeId, jobId, (st) => {
       if (!statusEl) return;
       if (st.loading) {
         statusEl.className = 'badge badge-cyan';
-        statusEl.innerHTML = `<iconify-icon icon="lucide:loader-2" class="animate-spin"></iconify-icon><span>${st.message}</span>`;
+        statusEl.innerHTML = `<span class="sn-spinner-sm" aria-hidden="true"></span><span>${escapeHtml(st.message)}</span>`;
       } else if (st.success) {
         statusEl.className = 'badge badge-emerald';
-        statusEl.innerHTML = `<iconify-icon icon="lucide:check-circle-2"></iconify-icon><span>${st.message}</span>`;
+        statusEl.innerHTML = `<iconify-icon icon="lucide:check-circle-2"></iconify-icon><span>${escapeHtml(st.message)}</span>`;
         Toast.show('Launching Roblox server...', 'success');
-      } else if (st.warning) {
+      } else if (st.error || st.warning) {
         statusEl.className = 'badge badge-amber';
-        statusEl.innerHTML = `<iconify-icon icon="lucide:alert-triangle"></iconify-icon><span>${st.message}</span>`;
+        statusEl.innerHTML = `<iconify-icon icon="lucide:alert-triangle"></iconify-icon><span>${escapeHtml(st.message)}</span>`;
       }
     });
   }

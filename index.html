@@ -2,316 +2,798 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>RBX Server Manager - Universal Roblox Server Explorer</title>
-  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RBX Server Manager</title>
+  <meta name="description" content="Universal game-agnostic Roblox server explorer, short-code resolver, and 1-click launcher hub." />
+
   <!-- Clean SVG Favicon -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310b981' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='8' x='2' y='2' rx='2' ry='2'/><rect width='20' height='8' x='2' y='14' rx='2' ry='2'/><line x1='6' x2='6.01' y1='6' y2='6'/><line x1='6' x2='6.01' y1='18' y2='18'/></svg>" />
-  
-  <!-- Google Fonts: Outfit & JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Iconify CDN Script -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c94a43' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect width='20' height='8' x='2' y='2' rx='2'/><rect width='20' height='8' x='2' y='14' rx='2'/><line x1='6' x2='6.01' y1='6' y2='6'/><line x1='6' x2='6.01' y1='18' y2='18'/></svg>" />
+
+  <!-- Google Fonts: Geist & Geist Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Iconify Lucide Icon Set -->
   <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js"></script>
 
-  <!-- Supabase JS Client SDK -->
+  <!-- Supabase JS Client SDK (Optional Cloud Sync) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- Modular CSS Architecture (ECS Design System) -->
+  <!-- Relative Paths for GitHub Pages Compatibility -->
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/layout.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/animations.css" />
 </head>
-<body>
+<body class="app-workbench-body">
 
-  <div class="app-container">
-    
-    <!-- App Header Navbar -->
+  <div class="app-shell">
+
+    <!-- Top AppHeader (SwitchNext Style) -->
     <header class="app-header">
-      <div class="brand-section">
-        <div class="brand-title-group">
-          <h1>RBX Server Manager</h1>
-          <!-- Subtitle shown only when Place ID is selected -->
-          <div class="brand-subtitle" id="header-brand-subtitle" style="display: none;">
-            <span>Game: <b id="header-game-name"></b></span>
-            <span>•</span>
-            <span class="badge-code" id="header-place-id"></span>
+      <div class="header-bar">
+        <div class="header-left">
+          <button
+            type="button"
+            id="sidebar-toggle-btn"
+            onclick="Sidebar.toggle()"
+            class="sidebar-toggle-btn"
+            title="Hide filters"
+            aria-label="Toggle filters sidebar"
+          >
+            <iconify-icon icon="lucide:panel-left-close" style="font-size: 1rem;"></iconify-icon>
+          </button>
+
+          <a href="#explorer" onclick="App.switchTab('explorer'); return false;" class="brand-mark-link">
+            <span class="brand-accent-bar" aria-hidden="true"></span>
+            <span class="brand-title-text">RBX Server Manager</span>
+          </a>
+
+          <nav aria-label="Primary navigation" class="header-nav">
+            <button
+              type="button"
+              onclick="App.switchTab('explorer')"
+              id="tab-btn-explorer"
+              class="header-nav-btn active"
+            >
+              Explorer
+            </button>
+            <button
+              type="button"
+              onclick="App.switchTab('saved')"
+              id="tab-btn-saved"
+              class="header-nav-btn"
+            >
+              Bookmarks
+            </button>
+          </nav>
+        </div>
+
+        <!-- Center Omnibox Search -->
+        <form id="header-search-form" onsubmit="App.handleHeaderSearchSubmit(event)" class="header-search-form">
+          <div class="header-search-field">
+            <iconify-icon icon="lucide:search" class="header-search-icon"></iconify-icon>
+            <input
+              type="text"
+              id="header-search-input"
+              maxlength="120"
+              oninput="App.onHeaderSearchInput(this.value)"
+              placeholder="Search code, UUID, friend, or Place ID... (⌘K)"
+              class="header-search-input"
+              autocomplete="off"
+            />
+            <button
+              type="button"
+              id="header-search-clear-btn"
+              onclick="App.clearHeaderSearch()"
+              aria-label="Clear search"
+              title="Clear search"
+              class="header-search-clear hidden"
+            >
+              <iconify-icon icon="lucide:x" style="font-size: 0.85rem;"></iconify-icon>
+            </button>
+          </div>
+          <button type="submit" class="header-find-btn">Find</button>
+        </form>
+
+        <!-- Right Utility Controls -->
+        <div class="header-right">
+          <button
+            type="button"
+            id="header-bookmarks-btn"
+            onclick="DossierDrawer.openBookmarks()"
+            class="header-util-btn"
+            title="Open saved bookmarks drawer"
+          >
+            <iconify-icon icon="lucide:bookmark" style="color: var(--accent); font-size: 0.9rem;"></iconify-icon>
+            <span class="hide-xs">Bookmarks</span>
+            <span id="header-bookmarks-count" class="header-util-count">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="bridge-status-badge"
+            onclick="Bridge.showModal()"
+            class="header-util-btn"
+            title="Roblox Session Bridge settings"
+          >
+            <span class="header-status-dot offline"></span>
+            <span class="hide-md">Bridge</span>
+          </button>
+
+          <button
+            type="button"
+            id="sync-status-badge"
+            onclick="AuthSync.showModal()"
+            class="header-util-btn"
+            title="Multi-device Cloud Sync (Optional)"
+          >
+            <iconify-icon icon="lucide:cloud" style="font-size: 0.9rem; color: var(--ink-muted);"></iconify-icon>
+            <span class="hide-md">Sync</span>
+          </button>
+
+          <!-- Theme Selector Dropdown (CurrencyCountrySelect Style) -->
+          <div id="theme-dropdown-wrap" class="header-dropdown-wrap">
+            <button
+              type="button"
+              id="theme-dropdown-btn"
+              onclick="ThemeController.toggleDropdown()"
+              class="header-util-btn"
+              aria-expanded="false"
+              title="Select color theme"
+            >
+              <span id="theme-dropdown-label" class="font-mono" style="font-size: 11px;">DARK</span>
+              <iconify-icon icon="lucide:chevron-down" style="font-size: 0.8rem; color: var(--ink-muted);"></iconify-icon>
+            </button>
+
+            <div id="theme-dropdown-menu" class="header-dropdown-menu hidden">
+              <div class="sn-games-search-box">
+                <iconify-icon icon="lucide:search" style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 0.8rem; pointer-events: none;"></iconify-icon>
+                <input
+                  type="text"
+                  id="theme-dropdown-search"
+                  oninput="ThemeController.filterDropdown(this.value)"
+                  placeholder="Filter themes..."
+                  class="sn-games-search-input"
+                />
+              </div>
+              <div id="theme-dropdown-list" class="header-dropdown-list overlay-scroll-host">
+                <!-- Populated by ThemeController -->
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <div class="header-controls">
-        <!-- Optional Multi-Device Cloud Sync Badge -->
-        <div id="sync-status-badge"></div>
-
-        <!-- Session Bridge Status Badge -->
-        <div id="bridge-status-badge"></div>
-
-        <!-- Navigation Tabs (Instant SPA Switch) -->
-        <div class="nav-tabs">
-          <button onclick="App.switchTab('explorer')" id="tab-btn-explorer" class="btn-tab active" type="button">
-            <iconify-icon icon="lucide:compass"></iconify-icon>
-            <span>Explorer</span>
-          </button>
-          <button onclick="App.switchTab('saved')" id="tab-btn-saved" class="btn-tab" type="button">
-            <iconify-icon icon="lucide:bookmark"></iconify-icon>
-            <span>Bookmarks</span>
-          </button>
-        </div>
-
-        <!-- Menu Drawer Trigger -->
-        <button onclick="Sidebar.toggle(true)" class="btn btn-secondary header-menu-btn" type="button" title="Open Navigation Menu">
-          <iconify-icon icon="lucide:menu"></iconify-icon>
+      <!-- Mobile Compact Nav Strip -->
+      <nav aria-label="Mobile navigation" class="mobile-nav-strip">
+        <button
+          type="button"
+          onclick="App.switchTab('explorer')"
+          id="mob-tab-btn-explorer"
+          class="mobile-nav-btn active"
+        >
+          Explorer
         </button>
-      </div>
+        <button
+          type="button"
+          onclick="App.switchTab('saved')"
+          id="mob-tab-btn-saved"
+          class="mobile-nav-btn"
+        >
+          Bookmarks
+        </button>
+        <button
+          type="button"
+          onclick="Sidebar.showAddGameModal()"
+          class="mobile-nav-btn"
+        >
+          + Add Game
+        </button>
+      </nav>
     </header>
 
-    <!-- Game Presets Carousel Bar (Hidden on Bookmarks Tab) -->
-    <section class="presets-bar" id="presets-bar">
-      <!-- Generated dynamically by app.js -->
-    </section>
+    <!-- Main Workbench Body: Collapsible Left Filter Sidebar + Scrollable Main Area -->
+    <div class="app-body">
 
-    <!-- Main Workspace Area -->
-    <main class="main-workspace">
-      
-      <!-- Instant Server Joiner Card -->
-      <section class="card-panel">
-        <div class="panel-header">
-          <h2 class="panel-title">
-            <iconify-icon icon="lucide:zap" style="color: var(--accent-primary);"></iconify-icon>
-            <span>Instant Server Joiner</span>
-          </h2>
-          <span class="panel-subtitle">Supports 8-digit short codes (e.g. <b>27eb-4606</b>) or full Job IDs</span>
-        </div>
+      <!-- Left Collapsible Filter Sidebar (SwitchNext FilterSidebar) -->
+      <div id="filter-sidebar-wrap" class="filter-sidebar-wrap">
+        <aside id="filter-sidebar" class="filter-sidebar">
+          <div class="overlay-scroll-area" style="height: 100%;" data-overlay-scroll>
+            <div class="overlay-scroll-host sidebar-scroll-inner">
 
-        <div class="grid-2col">
-          <!-- Place ID -->
-          <div class="input-group">
-            <label class="input-label" for="quick-place-id">
-              <span>Place ID</span>
-            </label>
-            <div class="input-wrapper">
-              <input type="text" id="quick-place-id" value="" oninput="App.onPlaceIdInput(this.value)" onchange="App.onPlaceIdChange(this.value)" placeholder="Enter Place ID (e.g. 189707)..." class="input-control" />
-              <button onclick="App.scanServers()" class="btn btn-secondary btn-sm" style="flex-shrink: 0;" title="Scan servers for this Place ID">
-                Scan
-              </button>
-            </div>
-          </div>
-
-          <!-- Server ID -->
-          <div class="input-group">
-            <label class="input-label" for="quick-job-id">
-              <span>Server ID / Short Code</span>
-            </label>
-            <div style="display: flex; gap: 0.5rem;">
-              <div class="input-wrapper" style="flex: 1;">
-                <input type="text" id="quick-job-id" placeholder="Paste 8-char code (e.g. 27eb-4606) or UUID..." class="input-control" />
+              <!-- Section 1: Server Scope (2-button segmented control) -->
+              <div class="sidebar-section">
+                <div class="sidebar-section-label">
+                  <span>Server Availability</span>
+                </div>
+                <div class="sn-segmented" role="group" aria-label="Server availability filter">
+                  <button
+                    type="button"
+                    id="scope-btn-all"
+                    onclick="FilterEngine.setScope('all')"
+                    class="sn-segmented-btn active"
+                  >
+                    All Active
+                  </button>
+                  <button
+                    type="button"
+                    id="scope-btn-open"
+                    onclick="FilterEngine.setScope('not-full')"
+                    class="sn-segmented-btn"
+                  >
+                    Open Slots
+                  </button>
+                </div>
               </div>
-              <button onclick="App.handleQuickJoin()" class="btn btn-primary" style="flex-shrink: 0;">
-                <iconify-icon icon="lucide:play"></iconify-icon>
-                <span>1-Click Join</span>
-              </button>
+
+              <hr />
+
+              <!-- Section 2: Saved Game Profiles (Expandable Searchable Selector like Genres) -->
+              <div class="sidebar-section" id="sidebar-games-container">
+                <div class="sidebar-section-label">
+                  <span>Saved Games</span>
+                  <button
+                    type="button"
+                    onclick="Sidebar.showAddGameModal()"
+                    style="font-family: var(--font-mono); font-size: 10px; color: var(--accent); text-transform: none; letter-spacing: 0;"
+                    title="Add a new game profile by Place ID"
+                  >
+                    + Add Game
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  id="sidebar-games-toggle"
+                  onclick="Sidebar.toggleGamesDropdown()"
+                  aria-expanded="false"
+                  class="filter-select"
+                  style="display: flex; align-items: center; justify-content: space-between; text-align: left; background-image: none; padding-right: 0.625rem;"
+                >
+                  <span id="sidebar-games-summary" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Select Game...</span>
+                  <iconify-icon id="sidebar-games-chevron" icon="lucide:chevron-down" style="font-size: 0.85rem; color: var(--ink-muted); flex-shrink: 0; transition: transform 0.15s ease;"></iconify-icon>
+                </button>
+
+                <div id="sidebar-games-dropdown" class="sn-games-dropdown-panel hidden">
+                  <div class="sn-games-search-box">
+                    <iconify-icon icon="lucide:search" style="position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 0.8rem; pointer-events: none;"></iconify-icon>
+                    <input
+                      type="text"
+                      id="sidebar-games-search"
+                      oninput="Sidebar.onGamesSearch(this.value)"
+                      placeholder="Search saved games..."
+                      class="sn-games-search-input"
+                    />
+                  </div>
+                  <div id="sidebar-games-list" class="sn-games-scroll overlay-scroll-host">
+                    <!-- Rendered dynamically by sidebar.js -->
+                  </div>
+                  <div style="padding: 0.375rem 0.5rem; border-top: 1px solid var(--border-hairline); background: color-mix(in srgb, var(--bg-canvas) 75%, transparent); display: flex; align-items: center; justify-content: space-between; font-size: 11px;">
+                    <button type="button" onclick="Sidebar.showAddGameModal()" style="color: var(--ink-secondary); font-size: 11px;">+ New Place ID</button>
+                    <button type="button" onclick="Sidebar.toggleGamesDropdown(false)" class="btn btn-primary" style="padding: 0.2rem 0.65rem; font-size: 11px;">Done</button>
+                  </div>
+                </div>
+              </div>
+
+              <hr />
+
+              <!-- Section 3: Player & Latency Filters -->
+              <div class="sidebar-section">
+                <div class="sidebar-section-label">
+                  <span>Capacity &amp; Latency</span>
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label" for="filter-max-players">Player Count</label>
+                  <select id="filter-max-players" onchange="App.onAdvancedFilterChange()" class="filter-select">
+                    <option value="all">All Player Counts</option>
+                    <option value="2">Low Pop (1–2 Players)</option>
+                    <option value="4">Small Server (≤ 4 Players)</option>
+                    <option value="10">Medium Server (≤ 10 Players)</option>
+                    <option value="not-full">Not Full (&lt; Max)</option>
+                  </select>
+                </div>
+
+                <div class="input-group">
+                  <label class="input-label" for="filter-max-ping">Max Latency (Ping)</label>
+                  <select id="filter-max-ping" onchange="App.onAdvancedFilterChange()" class="filter-select">
+                    <option value="all">Any Latency</option>
+                    <option value="80">Ultra Low (&lt; 80 ms)</option>
+                    <option value="120">Smooth (&lt; 120 ms)</option>
+                    <option value="200">Standard (&lt; 200 ms)</option>
+                  </select>
+                </div>
+
+                <label class="sn-checkbox-row">
+                  <span>Friends Online Only</span>
+                  <input type="checkbox" id="filter-friends-only" onchange="App.onAdvancedFilterChange()" />
+                  <span class="sn-checkbox-box">
+                    <iconify-icon icon="lucide:check" style="font-size: 0.72rem;"></iconify-icon>
+                  </span>
+                </label>
+
+                <label class="sn-checkbox-row">
+                  <span>Hide Full Servers</span>
+                  <input type="checkbox" id="filter-hide-full" onchange="FilterEngine.onHideFullToggle(this.checked)" />
+                  <span class="sn-checkbox-box">
+                    <iconify-icon icon="lucide:check" style="font-size: 0.72rem;"></iconify-icon>
+                  </span>
+                </label>
+              </div>
+
+              <hr />
+
+              <!-- Section 4: Precision Stepper Limits (like SwitchNext Budget/Playtime) -->
+              <div class="sidebar-section">
+                <div class="sidebar-section-label">
+                  <span>Exact Thresholds</span>
+                </div>
+
+                <!-- Max Players Stepper -->
+                <div class="input-group">
+                  <div class="input-label">
+                    <span>Max Players</span>
+                    <button type="button" id="clear-step-players" onclick="FilterEngine.setCustomMaxPlayers(null)" class="hidden" style="font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted);">Clear</button>
+                  </div>
+                  <div style="display: flex; align-items: center; height: 32px; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-hairline); overflow: hidden;">
+                    <button type="button" onclick="FilterEngine.stepPlayers(-1)" aria-label="Decrease max players" style="height: 100%; padding: 0 0.5rem; border-right: 1px solid var(--border-hairline); color: var(--ink-muted);">
+                      <iconify-icon icon="lucide:minus" style="font-size: 0.75rem;"></iconify-icon>
+                    </button>
+                    <input
+                      type="number"
+                      id="filter-step-players"
+                      min="1"
+                      max="100"
+                      placeholder="Any"
+                      oninput="FilterEngine.onStepPlayersInput(this.value)"
+                      class="no-spinner"
+                      style="width: 100%; background: transparent; border: 0; text-align: center; font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-primary); outline: none;"
+                    />
+                    <button type="button" onclick="FilterEngine.stepPlayers(1)" aria-label="Increase max players" style="height: 100%; padding: 0 0.5rem; border-left: 1px solid var(--border-hairline); color: var(--ink-muted);">
+                      <iconify-icon icon="lucide:plus" style="font-size: 0.75rem;"></iconify-icon>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Max Ping Stepper -->
+                <div class="input-group">
+                  <div class="input-label">
+                    <span>Max Ping (ms)</span>
+                    <button type="button" id="clear-step-ping" onclick="FilterEngine.setCustomMaxPing(null)" class="hidden" style="font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted);">Clear</button>
+                  </div>
+                  <div style="display: flex; align-items: center; height: 32px; border-radius: var(--radius-sm); background: var(--bg-surface); border: 1px solid var(--border-hairline); overflow: hidden;">
+                    <button type="button" onclick="FilterEngine.stepPing(-20)" aria-label="Decrease max ping" style="height: 100%; padding: 0 0.5rem; border-right: 1px solid var(--border-hairline); color: var(--ink-muted);">
+                      <iconify-icon icon="lucide:minus" style="font-size: 0.75rem;"></iconify-icon>
+                    </button>
+                    <div style="flex: 1; display: flex; align-items: center; padding: 0 0.35rem;">
+                      <input
+                        type="number"
+                        id="filter-step-ping"
+                        min="20"
+                        max="1000"
+                        step="10"
+                        placeholder="Any"
+                        oninput="FilterEngine.onStepPingInput(this.value)"
+                        class="no-spinner"
+                        style="width: 100%; background: transparent; border: 0; text-align: center; font-family: var(--font-mono); font-size: 0.75rem; color: var(--ink-primary); outline: none;"
+                      />
+                      <span style="font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted); margin-left: 2px;">ms</span>
+                    </div>
+                    <button type="button" onclick="FilterEngine.stepPing(20)" aria-label="Increase max ping" style="height: 100%; padding: 0 0.5rem; border-left: 1px solid var(--border-hairline); color: var(--ink-muted);">
+                      <iconify-icon icon="lucide:plus" style="font-size: 0.75rem;"></iconify-icon>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <hr />
+
+              <!-- Section 5: Collapsible Advanced Filter & Connection Tools -->
+              <div class="sidebar-section">
+                <button
+                  type="button"
+                  id="adv-filter-toggle-btn"
+                  onclick="App.toggleAdvancedFilters()"
+                  aria-expanded="true"
+                  class="sidebar-section-label"
+                  style="width: 100%; padding: 0.15rem 0; color: var(--ink-secondary);"
+                >
+                  <span style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <span>Advanced &amp; Bridge</span>
+                    <span id="adv-filter-badge" class="tabular-nums" style="display: none; color: var(--accent);">0</span>
+                  </span>
+                  <iconify-icon id="adv-filter-chevron" icon="lucide:chevron-down" style="font-size: 0.85rem; color: var(--ink-muted);"></iconify-icon>
+                </button>
+
+                <div id="advanced-filters-panel" class="sidebar-section" style="padding-top: 0.2rem;">
+                  <div class="input-group">
+                    <label class="input-label" for="filter-search-query">Server Code / Job ID</label>
+                    <div class="input-wrapper" style="height: 32px; background: var(--bg-surface);">
+                      <input
+                        type="text"
+                        id="filter-search-query"
+                        oninput="App.onAdvancedFilterChange()"
+                        placeholder="e.g. 27eb or UUID..."
+                        class="input-control"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="input-group">
+                    <label class="input-label" for="filter-page-size">Results Per Page</label>
+                    <select id="filter-page-size" onchange="ServerExplorer.setPageSize(this.value)" class="filter-select">
+                      <option value="15">15 per page</option>
+                      <option value="24">24 per page</option>
+                      <option value="48">48 per page</option>
+                    </select>
+                  </div>
+
+                  <div style="padding-top: 0.35rem; border-top: 1px solid color-mix(in srgb, var(--border-hairline) 70%, transparent); display: flex; flex-direction: column; gap: 0.4rem;">
+                    <div class="sidebar-section-label" style="font-size: 10px;">Integrations</div>
+                    <button type="button" onclick="Bridge.showModal()" class="btn btn-secondary btn-sm" style="justify-content: space-between; width: 100%;">
+                      <span style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <iconify-icon icon="lucide:zap" style="color: var(--info);"></iconify-icon>
+                        <span>Session Bridge</span>
+                      </span>
+                      <span id="sidebar-bridge-state" style="font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted);">Setup</span>
+                    </button>
+                    <button type="button" onclick="AuthSync.showModal()" class="btn btn-secondary btn-sm" style="justify-content: space-between; width: 100%;">
+                      <span style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <iconify-icon icon="lucide:cloud" style="color: var(--deal);"></iconify-icon>
+                        <span>Cloud Sync</span>
+                      </span>
+                      <span id="sidebar-sync-state" style="font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted);">Local</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onclick="App.resetAdvancedFilters()"
+                  class="btn btn-secondary"
+                  style="width: 100%; margin-top: 0.25rem; padding: 0.45rem 0.75rem;"
+                >
+                  Reset All Filters
+                </button>
+              </div>
+
             </div>
           </div>
-        </div>
-
-        <!-- Real-time Status Badge -->
-        <div id="quick-status" style="display: none; width: fit-content;"></div>
-      </section>
-
-      <!-- TAB 1: Live Server Explorer -->
-      <section id="tab-explorer" class="card-panel">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">
-              <iconify-icon icon="lucide:compass" style="color: var(--accent-cyan);"></iconify-icon>
-              <span>Live Public Servers</span>
-            </h2>
-            <p class="panel-subtitle">Discover active instances, sort by player count/ping, and 1-click launch.</p>
-          </div>
-          <button onclick="App.scanServers()" class="btn btn-secondary btn-sm">
-            <iconify-icon icon="lucide:refresh-cw"></iconify-icon>
-            <span>Scan Servers</span>
-          </button>
-        </div>
-
-        <!-- Filters Toolbar with Spacing & Advanced Controls -->
-        <div class="filters-toolbar">
-          <div class="filters-quick-group">
-            <button onclick="App.setFilter('lowest-players')" data-filter-btn="lowest-players" class="btn btn-primary btn-sm">
-              <iconify-icon icon="lucide:users"></iconify-icon>
-              <span>Lowest Players</span>
-            </button>
-            <button onclick="App.setFilter('best-ping')" data-filter-btn="best-ping" class="btn btn-secondary btn-sm">
-              <iconify-icon icon="lucide:wifi"></iconify-icon>
-              <span>Lowest Ping (MS)</span>
-            </button>
-            <button onclick="App.setFilter('smart-dupe')" data-filter-btn="smart-dupe" class="btn btn-secondary btn-sm" title="Smart composite score: low ping + low players">
-              <iconify-icon icon="lucide:sparkles" style="color: var(--accent-cyan);"></iconify-icon>
-              <span>Smart Match</span>
-            </button>
-            <button onclick="App.setFilter('highest-players')" data-filter-btn="highest-players" class="btn btn-secondary btn-sm">
-              <iconify-icon icon="lucide:users-round"></iconify-icon>
-              <span>Highest Players</span>
-            </button>
-            <button onclick="App.setFilter('default')" data-filter-btn="default" class="btn btn-secondary btn-sm">
-              <iconify-icon icon="lucide:arrow-down-up"></iconify-icon>
-              <span>Default</span>
-            </button>
-          </div>
-
-          <!-- Advanced Filters Toggle -->
-          <button onclick="App.toggleAdvancedFilters()" id="adv-filter-toggle-btn" class="btn btn-secondary btn-sm" title="Show advanced player and ping filters">
-            <iconify-icon icon="lucide:sliders-horizontal"></iconify-icon>
-            <span>Filters</span>
-            <span id="adv-filter-badge" class="badge badge-emerald" style="display: none; padding: 0.1rem 0.35rem; font-size: 0.65rem;">0</span>
-          </button>
-        </div>
-
-        <!-- Advanced Filters Expandable Panel -->
-        <div id="advanced-filters-panel" class="advanced-filters-panel" style="display: none;">
-          <!-- Max Players Filter -->
-          <div class="filter-item">
-            <label class="input-label" style="font-size: 0.7rem;">Player Count</label>
-            <select id="filter-max-players" onchange="App.onAdvancedFilterChange()" class="filter-select">
-              <option value="all">All Player Counts</option>
-              <option value="2">Low Pop (1-2 Players)</option>
-              <option value="4">Small Server (≤ 4 Players)</option>
-              <option value="10">Medium Server (≤ 10 Players)</option>
-              <option value="not-full">Not Full (< Max)</option>
-            </select>
-          </div>
-
-          <!-- Max Ping Filter -->
-          <div class="filter-item">
-            <label class="input-label" style="font-size: 0.7rem;">Max Latency (Ping)</label>
-            <select id="filter-max-ping" onchange="App.onAdvancedFilterChange()" class="filter-select">
-              <option value="all">Any Latency</option>
-              <option value="80">Ultra Low (< 80 ms)</option>
-              <option value="120">Smooth (< 120 ms)</option>
-              <option value="200">Standard (< 200 ms)</option>
-            </select>
-          </div>
-
-          <!-- Search Server Code -->
-          <div class="filter-item">
-            <label class="input-label" style="font-size: 0.7rem;">Search Server Code</label>
-            <input type="text" id="filter-search-query" oninput="App.onAdvancedFilterChange()" placeholder="Filter by code (e.g. 27eb)..." class="filter-select" style="font-family: var(--font-mono);" />
-          </div>
-
-          <!-- Reset Filter Action -->
-          <div class="filter-item" style="justify-content: flex-end;">
-            <button onclick="App.resetAdvancedFilters()" class="btn btn-secondary btn-sm" style="height: 30px; margin-top: auto;">
-              <iconify-icon icon="lucide:rotate-ccw"></iconify-icon>
-              <span>Reset Filters</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Incremental Background Streaming Progress Bar -->
-        <div id="explorer-stream-status" style="display: none; align-items: center; justify-content: space-between; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.45rem 0.85rem; font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">
-          <div style="display: flex; align-items: center; gap: 0.45rem;">
-            <iconify-icon icon="lucide:loader-2" class="animate-spin" style="color: var(--accent-cyan); font-size: 1rem;"></iconify-icon>
-            <span id="explorer-stream-text">Streaming all servers in background...</span>
-          </div>
-          <button onclick="App.stopStreaming()" class="btn btn-secondary btn-sm" style="padding: 0.15rem 0.5rem; font-size: 0.68rem;">
-            <span>Stop Scan</span>
-          </button>
-        </div>
-
-        <!-- Loading Indicator -->
-        <div id="explorer-loading" style="display: none; align-items: center; justify-content: center; gap: 0.5rem; padding: 2.5rem; color: var(--accent-cyan);">
-          <iconify-icon icon="lucide:loader-2" class="animate-spin" style="font-size: 1.5rem;"></iconify-icon>
-          <span style="font-size: 0.8rem; font-weight: 600;">Scanning active Roblox servers...</span>
-        </div>
-
-        <!-- Error & Bridge Promo Banner -->
-        <div id="explorer-error" style="display: none; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: var(--radius-md); padding: 1rem; flex-direction: column; gap: 0.5rem;">
-          <div style="display: flex; align-items: center; gap: 0.4rem; font-weight: 700; color: var(--accent-amber); font-size: 0.82rem;">
-            <iconify-icon icon="lucide:alert-triangle"></iconify-icon>
-            <span>Public Proxies Blocked by Roblox Cloudflare</span>
-          </div>
-          <p style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">
-            Connect your browser's signed-in Roblox session using the 1-click Userscript to scan servers with 0ms latency and zero blocks.
-          </p>
-          <div>
-            <button onclick="Bridge.showModal()" class="btn btn-primary btn-sm">
-              <iconify-icon icon="lucide:zap"></iconify-icon>
-              <span>Connect Session Bridge (1-Click)</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Explorer Server Cards Grid (15 per page) -->
-        <div id="explorer-grid" class="grid-3col">
-          <!-- Rendered dynamically by app.js -->
-        </div>
-
-        <!-- Pagination Bar -->
-        <div id="explorer-pagination" class="pagination-bar" style="display: none;">
-          <!-- Rendered dynamically by app.js -->
-        </div>
-      </section>
-
-      <!-- TAB 2: Clean & Lightweight Saved Bookmarks -->
-      <section id="tab-saved" class="card-panel hidden">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">
-              <iconify-icon icon="lucide:bookmark" style="color: var(--accent-indigo);"></iconify-icon>
-              <span>Saved Server Bookmarks</span>
-            </h2>
-            <p class="panel-subtitle">Instant 1-click launch for your favorite server instances & short codes.</p>
-          </div>
-          <button onclick="App.showAddBookmarkModal()" class="btn btn-primary btn-sm">
-            <iconify-icon icon="lucide:plus"></iconify-icon>
-            <span>Add Server</span>
-          </button>
-        </div>
-
-        <!-- Dynamic Game Filter & Sort Bar for Bookmarks -->
-        <div class="filters-toolbar" id="bookmarks-toolbar" style="display: none;">
-          <!-- Generated dynamically: [ All Games (X) ] [ Game 1 (Y) ] ... -->
-          <div class="filters-quick-group" id="bookmarks-game-filters"></div>
-
-          <!-- Bookmark Sort Selector -->
-          <div style="display: flex; align-items: center; gap: 0.4rem;">
-            <select id="bookmarks-sort-select" onchange="App.onBookmarkSortChange(this.value)" class="filter-select" style="height: 32px; font-size: 0.74rem;">
-              <option value="recent">Sort: Recently Added</option>
-              <option value="game-title">Sort: Game Title (A-Z)</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Bookmarks Server Grid (3 Tiles Per Row) -->
-        <div id="saved-servers-grid" class="grid-3col">
-          <!-- Rendered dynamically by app.js -->
-        </div>
-      </section>
-
-    </main>
-
-    <!-- App Footer -->
-    <footer class="app-footer">
-      <div>
-        <b style="color: var(--text-main);">RBX Server Manager</b> • <a href="https://github.com/HanazonoArchive" target="_blank" rel="noopener noreferrer" style="color: var(--accent-primary); text-decoration: none; font-weight: 600;">HanazonoArchive</a>
+        </aside>
       </div>
-    </footer>
 
+      <!-- Main Scrollable Workspace -->
+      <div id="workspace-scroll-wrap" class="workspace-wrap">
+        <div class="overlay-scroll-area" style="height: 100%;" data-overlay-scroll>
+          <div class="overlay-scroll-host workspace-scroll-inner" id="workspace-scroll-host">
+            <main class="workspace-main">
+
+              <!-- Instant Server Joiner & Saved Game Profiles Shelf (Shown on Explorer) -->
+              <section id="explorer-hero-section" class="hero-panel">
+                <div class="panel-header">
+                  <div>
+                    <span class="kicker-label">Instant Server Joiner</span>
+                    <h1 class="panel-title" style="margin-top: 0.15rem;">
+                      <span>Direct Place &amp; Short-Code Launcher</span>
+                    </h1>
+                    <div class="brand-subtitle" id="header-brand-subtitle" style="display: none;">
+                      <span>Active Game: <b id="header-game-name"></b></span>
+                      <span>·</span>
+                      <span class="font-mono" id="header-place-id" style="color: var(--accent);"></span>
+                    </div>
+                  </div>
+
+                  <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                    <button type="button" onclick="Sidebar.showAddGameModal()" class="btn btn-secondary btn-sm">
+                      <iconify-icon icon="lucide:plus"></iconify-icon>
+                      <span>Save Profile</span>
+                    </button>
+                    <button type="button" onclick="App.showAddBookmarkModal()" class="btn btn-secondary btn-sm">
+                      <iconify-icon icon="lucide:bookmark-plus" style="color: var(--accent);"></iconify-icon>
+                      <span>Bookmark Place</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid-2col">
+                  <!-- Place ID -->
+                  <div class="input-group">
+                    <label class="input-label" for="quick-place-id">
+                      <span>Roblox Place ID</span>
+                      <span style="font-family: var(--font-mono); font-size: 10px;">Auto-scans servers</span>
+                    </label>
+                    <div style="display: flex; gap: 0.4rem;">
+                      <div class="input-wrapper" style="flex: 1;">
+                        <input
+                          type="text"
+                          id="quick-place-id"
+                          value=""
+                          oninput="App.onPlaceIdInput(this.value)"
+                          onchange="App.onPlaceIdChange(this.value)"
+                          placeholder="Enter Place ID (e.g. 189707)..."
+                          class="input-control"
+                        />
+                      </div>
+                      <button type="button" onclick="App.scanServers()" class="btn btn-secondary" title="Scan servers for this Place ID">
+                        <iconify-icon icon="lucide:radar"></iconify-icon>
+                        <span>Scan</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Server Code / Job ID -->
+                  <div class="input-group">
+                    <label class="input-label" for="quick-job-id">
+                      <span>Server Short Code or UUID</span>
+                      <span style="font-family: var(--font-mono); font-size: 10px;">e.g. 27eb-4606</span>
+                    </label>
+                    <div style="display: flex; gap: 0.4rem;">
+                      <div class="input-wrapper" style="flex: 1;">
+                        <input
+                          type="text"
+                          id="quick-job-id"
+                          placeholder="Paste 8-char code (27eb-4606) or full UUID..."
+                          class="input-control"
+                        />
+                      </div>
+                      <button type="button" onclick="App.handleQuickJoin()" class="btn btn-primary">
+                        <iconify-icon icon="lucide:play"></iconify-icon>
+                        <span>1-Click Join</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Real-time Status Feedback -->
+                <div id="quick-status" style="display: none; width: fit-content;"></div>
+
+                <!-- Saved Game Profiles Carousel Shelf (mirrors ShelfCarousel) -->
+                <div id="presets-shelf-section" class="presets-shelf-section" style="padding-top: 0.25rem; border-top: 1px solid var(--border-hairline);">
+                  <div class="shelf-header-row">
+                    <div style="min-width: 0;">
+                      <div style="font-size: 12px; font-weight: 500; color: var(--ink-primary);">Saved Game Profiles</div>
+                      <div style="font-size: 11px; color: var(--ink-muted);">Recent &amp; pinned Place IDs sorted by last use</div>
+                    </div>
+                    <div class="shelf-nav-group">
+                      <button type="button" id="presets-prev-btn" onclick="PresetsCarousel.scrollBy(-1)" class="shelf-arrow-btn" aria-label="Scroll saved games left" title="Previous games">
+                        <iconify-icon icon="lucide:chevron-left" style="font-size: 0.95rem;"></iconify-icon>
+                      </button>
+                      <button type="button" id="presets-next-btn" onclick="PresetsCarousel.scrollBy(1)" class="shelf-arrow-btn" aria-label="Scroll saved games right" title="Next games">
+                        <iconify-icon icon="lucide:chevron-right" style="font-size: 0.95rem;"></iconify-icon>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="presets-bar" id="presets-bar">
+                    <!-- Rendered dynamically by presetsCarousel.js -->
+                  </div>
+                </div>
+              </section>
+
+              <!-- TAB 1: Live Server Explorer -->
+              <section id="tab-explorer" style="display: flex; flex-direction: column; gap: 1rem;">
+
+                <!-- ModeToolbar (mirrors SwitchNext ModeToolbar.tsx) -->
+                <div class="mode-toolbar">
+                  <div class="mode-pills-group">
+                    <button type="button" onclick="App.setFilter('lowest-players')" data-filter-btn="lowest-players" class="mode-chip-btn active">
+                      <span>Lowest Players</span>
+                    </button>
+                    <button type="button" onclick="App.setFilter('best-ping')" data-filter-btn="best-ping" class="mode-chip-btn">
+                      <span>Lowest Ping</span>
+                    </button>
+                    <button type="button" onclick="App.setFilter('smart-dupe')" data-filter-btn="smart-dupe" class="mode-chip-btn" title="Composite rank: low latency + open slots">
+                      <span>Smart Match</span>
+                    </button>
+                    <button type="button" onclick="App.setFilter('highest-players')" data-filter-btn="highest-players" class="mode-chip-btn">
+                      <span>Highest Players</span>
+                    </button>
+                    <button type="button" onclick="App.setFilter('default')" data-filter-btn="default" class="mode-chip-btn">
+                      <span>Default</span>
+                    </button>
+
+                    <span style="width: 1px; height: 18px; background: var(--border-hairline); margin: 0 0.15rem;" aria-hidden="true"></span>
+
+                    <button type="button" onclick="FilterEngine.toggleQuickChip('low-pop')" data-quick-chip="low-pop" class="mode-chip-btn">
+                      <span>Low Pop (≤ 4)</span>
+                    </button>
+                    <button type="button" onclick="FilterEngine.toggleQuickChip('low-ping')" data-quick-chip="low-ping" class="mode-chip-btn">
+                      <span>Ping &lt; 100ms</span>
+                    </button>
+                    <button type="button" onclick="FilterEngine.toggleQuickChip('friends')" data-quick-chip="friends" class="mode-chip-btn">
+                      <span>Friends Online</span>
+                    </button>
+                  </div>
+
+                  <div class="mode-toolbar-right">
+                    <select id="toolbar-sort-select" onchange="App.setFilter(this.value)" class="filter-select" style="width: 11rem;" aria-label="Sort servers">
+                      <option value="lowest-players">Sort: Lowest Players</option>
+                      <option value="best-ping">Sort: Lowest Ping</option>
+                      <option value="smart-dupe">Sort: Smart Match</option>
+                      <option value="highest-players">Sort: Highest Players</option>
+                      <option value="default">Sort: Roblox Default</option>
+                    </select>
+
+                    <!-- Tile | List | Detailed Switcher -->
+                    <div role="group" aria-label="Layout view mode" class="view-mode-group">
+                      <button type="button" onclick="ServerExplorer.setViewMode('tile')" data-view-btn="tile" class="view-mode-btn active" title="Tile view">
+                        <iconify-icon icon="lucide:layout-grid" style="font-size: 0.85rem;"></iconify-icon>
+                        <span class="hide-xs">Tile</span>
+                      </button>
+                      <button type="button" onclick="ServerExplorer.setViewMode('list')" data-view-btn="list" class="view-mode-btn" title="List view">
+                        <iconify-icon icon="lucide:list" style="font-size: 0.85rem;"></iconify-icon>
+                        <span class="hide-xs">List</span>
+                      </button>
+                      <button type="button" onclick="ServerExplorer.setViewMode('detailed')" data-view-btn="detailed" class="view-mode-btn" title="Detailed view">
+                        <iconify-icon icon="lucide:rows-3" style="font-size: 0.85rem;"></iconify-icon>
+                        <span class="hide-xs">Detailed</span>
+                      </button>
+                    </div>
+
+                    <div class="matched-counter-group">
+                      <span id="explorer-matched-count">0 matched</span>
+                      <button
+                        type="button"
+                        id="explorer-refresh-btn"
+                        onclick="App.scanServers()"
+                        title="Refresh live servers"
+                        aria-label="Refresh live servers"
+                        class="refresh-icon-btn"
+                      >
+                        <iconify-icon icon="lucide:refresh-cw" style="font-size: 0.8rem;"></iconify-icon>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Search Status Bar -->
+                <div id="explorer-search-status" class="search-status-bar hidden"></div>
+
+                <!-- Background Streaming Banner -->
+                <div id="explorer-stream-status" class="stream-status-bar" style="display: none;">
+                  <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span class="sn-spinner-sm" aria-hidden="true"></span>
+                    <span id="explorer-stream-text" class="font-mono" style="font-size: 11px;">Streaming servers in background...</span>
+                  </div>
+                  <button type="button" onclick="App.stopStreaming()" class="btn btn-secondary btn-sm">
+                    <span>Stop Scan</span>
+                  </button>
+                </div>
+
+                <!-- Loading Panel (SwitchNext LoadingScreen) -->
+                <div id="explorer-loading" class="sn-loading-panel" style="display: none;">
+                  <span class="sn-spinner" aria-hidden="true"></span>
+                  <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <p style="font-size: 0.875rem; font-weight: 500; color: var(--ink-primary);">Scanning active Roblox servers...</p>
+                    <p style="font-size: 0.75rem; color: var(--ink-secondary);">Fetching live player counts, ping telemetry, and friend presence</p>
+                  </div>
+                </div>
+
+                <!-- Cloudflare / Proxy Error Banner -->
+                <div id="explorer-error" class="error-banner-box" style="display: none;">
+                  <div style="display: flex; align-items: center; gap: 0.45rem; font-weight: 600; color: var(--caveat); font-size: 0.8rem;">
+                    <iconify-icon icon="lucide:alert-triangle"></iconify-icon>
+                    <span>Public Proxies Blocked by Roblox Cloudflare</span>
+                  </div>
+                  <p style="font-size: 0.75rem; color: var(--ink-secondary); line-height: 1.45;">
+                    Connect your browser's signed-in Roblox session using the Tampermonkey Userscript to scan servers directly on GitHub Pages with 0ms latency and zero CORS blocks.
+                  </p>
+                  <div>
+                    <button type="button" onclick="Bridge.showModal()" class="btn btn-primary btn-sm">
+                      <iconify-icon icon="lucide:zap"></iconify-icon>
+                      <span>Connect Session Bridge</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Results Header -->
+                <div id="explorer-results-header" style="display: none; align-items: baseline; justify-content: space-between; gap: 0.5rem;">
+                  <div>
+                    <h2 id="explorer-results-title" style="font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em;">Live Public Servers</h2>
+                    <p id="explorer-results-sub" style="font-size: 0.75rem; color: var(--ink-muted);">Click any server card to inspect full telemetry or launch directly</p>
+                  </div>
+                </div>
+
+                <!-- Explorer Server Cards Container -->
+                <div id="explorer-grid" class="servers-grid-tile">
+                  <!-- Rendered dynamically by serverExplorer.js -->
+                </div>
+
+                <!-- Pagination Bar -->
+                <div id="explorer-pagination" class="pagination-bar" style="display: none;">
+                  <!-- Rendered dynamically by serverExplorer.js -->
+                </div>
+              </section>
+
+              <!-- TAB 2: Saved Server Bookmarks (SwitchNext LibraryView) -->
+              <section id="tab-saved" class="hidden" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-hairline);">
+                  <div>
+                    <span class="kicker-label">My Server Bookmarks</span>
+                    <h1 style="font-size: 1.15rem; font-weight: 600; color: var(--ink-primary); margin-top: 0.15rem;">
+                      Saved Instances &amp; Quick Launch Codes
+                    </h1>
+                    <p style="font-size: 0.75rem; color: var(--ink-secondary); margin-top: 0.15rem;">
+                      Stored locally in browser storage with optional multi-device Supabase cloud sync.
+                    </p>
+                  </div>
+
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                    <button type="button" onclick="BookmarkManager.exportJson()" class="btn btn-secondary btn-sm">
+                      <iconify-icon icon="lucide:download"></iconify-icon>
+                      <span>Export JSON</span>
+                    </button>
+                    <label class="btn btn-secondary btn-sm" style="cursor: pointer;">
+                      <iconify-icon icon="lucide:upload"></iconify-icon>
+                      <span>Import JSON</span>
+                      <input type="file" accept="application/json" onchange="BookmarkManager.importJsonFile(event)" class="hidden" />
+                    </label>
+                    <button type="button" onclick="App.showAddBookmarkModal()" class="btn btn-primary btn-sm">
+                      <iconify-icon icon="lucide:plus"></iconify-icon>
+                      <span>Add Server</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Bookmarks Toolbar -->
+                <div id="bookmarks-toolbar" style="display: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;">
+                  <div class="mode-pills-group" id="bookmarks-game-filters"></div>
+
+                  <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <div class="input-wrapper" style="width: 210px; height: 32px; background: var(--bg-surface);">
+                      <iconify-icon icon="lucide:search" style="font-size: 0.85rem; color: var(--ink-muted); flex-shrink: 0;"></iconify-icon>
+                      <input
+                        type="text"
+                        id="bookmarks-search-input"
+                        oninput="BookmarkManager.setSearchQuery(this.value)"
+                        placeholder="Filter bookmarks..."
+                        class="input-control"
+                        style="font-family: var(--font-sans);"
+                      />
+                    </div>
+                    <select id="bookmarks-sort-select" onchange="App.onBookmarkSortChange(this.value)" class="filter-select" style="width: 11.5rem;">
+                      <option value="recent">Sort: Recently Added</option>
+                      <option value="game-title">Sort: Game Title (A-Z)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Saved Bookmarks Grid -->
+                <div id="saved-servers-grid" class="servers-grid-tile">
+                  <!-- Rendered dynamically by bookmarkManager.js -->
+                </div>
+              </section>
+
+            </main>
+
+            <!-- App Footer (SwitchNext AppFooter) -->
+            <footer class="app-footer">
+              <p>
+                RBX Server Manager is a 100% client-side static hub for GitHub Pages and is not affiliated with Roblox Corporation.
+              </p>
+              <p>
+                Built by <a href="https://github.com/HanazonoArchive" target="_blank" rel="noopener noreferrer" style="color: var(--ink-primary); font-weight: 500;">HanazonoArchive</a>
+              </p>
+            </footer>
+          </div>
+        </div>
+      </div>
+
+    </div>
   </div>
 
-  <!-- Modular Scripts Architecture (Unix Philosophy) -->
+  <!-- Modular Scripts Architecture -->
   <script src="js/constants.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/toast.js"></script>
+  <script src="js/overlayScroll.js"></script>
   <script src="js/themeController.js"></script>
   <script src="js/robloxApi.js"></script>
   <script src="js/bridge.js"></script>
   <script src="js/authSync.js"></script>
+  <script src="js/dossierDrawer.js"></script>
   <script src="js/filterEngine.js"></script>
   <script src="js/presetsCarousel.js"></script>
   <script src="js/quickJoiner.js"></script>

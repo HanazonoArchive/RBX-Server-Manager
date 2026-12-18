@@ -1,16 +1,30 @@
 /**
- * RBX Server Manager - Storage Controller
- * Game-Agnostic LocalStorage Manager with Cloud Sync Hooks & MRU Sorting
+ * RBX Server Manager - Storage Controller & Shared Utilities
+ * Game-Agnostic LocalStorage Manager with Cloud Sync Hooks, UI Preferences & Escaping
  */
 
 const STORAGE_KEYS = {
   ACTIVE_PLACE_ID: 'rbx_active_place_id',
   SAVED_SERVERS: 'rbx_saved_servers',
   GAME_PROFILES: 'rbx_game_profiles',
-  THEME: 'rbx_theme'
+  THEME: 'rbx_theme',
+  VIEW_MODE: 'rbx_view_mode',
+  SIDEBAR_OPEN: 'rbx_sidebar_open',
+  PAGE_SIZE: 'rbx_page_size'
 };
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const Storage = {
+  escapeHtml,
+
   get(key, defaultValue = null) {
     try {
       const item = localStorage.getItem(key);
@@ -64,7 +78,7 @@ const Storage = {
     }
   },
 
-  // Most Recently Used (MRU) sorting: Moves the active/selected game profile to index 0 (top/first)
+  // Most Recently Used (MRU) sorting: moves the active game profile to index 0
   touchGameProfile(placeId, name = '') {
     const cleanId = String(placeId || '').trim();
     if (!cleanId) return;
@@ -75,10 +89,10 @@ const Storage = {
       if (name && name !== `Game #${cleanId}` && !name.startsWith('Place #')) {
         item.name = name;
       }
-      list.unshift(item); // Move to first position
+      list.unshift(item);
       this.saveGameProfiles(list);
     } else if (name) {
-      list.unshift({ // Add as first position
+      list.unshift({
         id: cleanId,
         name: name,
         icon: 'lucide:gamepad-2'
@@ -96,5 +110,34 @@ const Storage = {
     if (triggerSync && typeof AuthSync !== 'undefined' && typeof AuthSync.onLocalDataChanged === 'function') {
       AuthSync.onLocalDataChanged();
     }
+  },
+
+  getViewMode() {
+    const mode = String(this.get(STORAGE_KEYS.VIEW_MODE, 'tile'));
+    return ['tile', 'list', 'detailed'].includes(mode) ? mode : 'tile';
+  },
+
+  setViewMode(mode) {
+    const valid = ['tile', 'list', 'detailed'].includes(mode) ? mode : 'tile';
+    this.set(STORAGE_KEYS.VIEW_MODE, valid);
+  },
+
+  getSidebarOpen() {
+    const val = this.get(STORAGE_KEYS.SIDEBAR_OPEN, true);
+    return val !== false;
+  },
+
+  setSidebarOpen(open) {
+    this.set(STORAGE_KEYS.SIDEBAR_OPEN, Boolean(open));
+  },
+
+  getPageSize() {
+    const num = Number(this.get(STORAGE_KEYS.PAGE_SIZE, 15));
+    return [15, 24, 48].includes(num) ? num : 15;
+  },
+
+  setPageSize(size) {
+    const num = Number(size);
+    this.set(STORAGE_KEYS.PAGE_SIZE, [15, 24, 48].includes(num) ? num : 15);
   }
 };
